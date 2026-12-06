@@ -1,0 +1,35 @@
+#!/bin/bash
+DIR="$(cd "$(dirname "$0")/../Resources" && pwd)"
+LOG="$(mktemp -t arubasign-arm).log"
+T="ArubaSign ARM"
+
+say() {  # say "testo" -> finestra (o stdout se ARUBA_NO_GUI)
+  if [ -n "${ARUBA_NO_GUI:-}" ]; then echo "[dialog] $1"; return; fi
+  osascript -e "display dialog \"$1\" with title \"$T\" buttons {\"OK\"} default button 1" >/dev/null 2>&1
+}
+choose() {  # choose -> Installa | Rimuovi | Annulla
+  if [ -n "${ARUBA_NO_GUI:-}" ]; then echo "${ARUBA_CHOICE:-Installa}"; return; fi
+  osascript -e "button returned of (display dialog \"Crea una versione di ArubaSign con interfaccia nativa per Mac Apple Silicon (piu' veloce).\n\nServe ArubaSign ufficiale gia' installato e aperto almeno una volta, e connessione internet (circa 110 MB).\nL'app ufficiale non viene modificata.\n\nConfigurazione non supportata da Aruba: tieni l'app ufficiale come riserva.\" with title \"$T\" buttons {\"Annulla\", \"Rimuovi\", \"Installa\"} default button \"Installa\")" 2>/dev/null || echo Annulla
+}
+
+case "$(choose)" in
+  Installa) ARGS=() ;;
+  Rimuovi)  ARGS=(--remove) ;;
+  *) exit 0 ;;
+esac
+
+if [ -z "${ARUBA_NO_GUI:-}" ]; then
+  osascript -e 'display notification "Installazione in corso, attendi qualche minuto..." with title "ArubaSign ARM"' >/dev/null 2>&1
+fi
+
+if /bin/bash "$DIR/install-arubasign-arm.sh" "${ARGS[@]}" >"$LOG" 2>&1; then
+  if [ "${ARGS[0]:-}" = "--remove" ]; then say "Rimosso. Usa l'app ufficiale ArubaSign."; exit 0; fi
+  if [ -n "${ARUBA_NO_GUI:-}" ]; then echo "[dialog] fatto"; exit 0; fi
+  if [ "$(osascript -e "button returned of (display dialog \"Installazione completata.\n\nTrovi 'ArubaSign ARM' in Applicazioni utente (~/Applications) e con Spotlight.\" with title \"$T\" buttons {\"Chiudi\", \"Apri ArubaSign ARM\"} default button 2)" 2>/dev/null)" = "Apri ArubaSign ARM" ]; then
+    open "$HOME/Applications/ArubaSign ARM.app"
+  fi
+else
+  MSG="$(grep -E '^ERRORE' "$LOG" | tail -1)"; [ -n "$MSG" ] || MSG="$(tail -3 "$LOG" | tr '\"' ' ')"
+  say "Installazione non riuscita.\n\n${MSG//\"/ }"
+  exit 1
+fi
