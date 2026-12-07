@@ -43,7 +43,22 @@ bash install-arubasign-arm.sh --remove   # rimuove la copia ARM
 ```
 
 In alternativa, in `installer/` c'è `Installa ArubaSign ARM.app`, un doppio clic che esegue lo stesso script.
-Non è firmata con un certificato Apple: la prima volta aprila con il tasto destro e **Apri**.
+Non è firmata con un certificato Apple, quindi la prima volta macOS la blocca: dopo il primo tentativo
+vai in **Impostazioni di Sistema → Privacy e sicurezza** e premi **Apri comunque**
+(su macOS 14 e precedenti basta tasto destro → **Apri**).
+
+## Se qualcosa non funziona
+
+Riapri `Installa ArubaSign ARM.app` e scegli **Crea file diagnostica**, oppure da Terminale:
+
+```bash
+bash install-arubasign-arm.sh --diagnose
+```
+
+Sulla Scrivania compare `ArubaSign-ARM-diagnostica-<data>.txt` con versione di macOS e di ArubaSign,
+stato dell'installazione, processi attivi e gli ultimi log (installazione, motore, interfaccia, log di ArubaSign).
+Non contiene `ArubaSign.properties` e gli indirizzi email vengono mascherati; controllalo comunque prima di inviarlo.
+I log di ogni avvio di ArubaSign ARM sono in `~/Library/Logs/ArubaSign-ARM/`.
 Dopo un aggiornamento di ArubaSign ufficiale, riesegui lo script.
 
 ## Limiti e avvertenze

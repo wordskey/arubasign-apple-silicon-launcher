@@ -1,20 +1,41 @@
 #!/bin/bash
 DIR="$(cd "$(dirname "$0")/../Resources" && pwd)"
-LOG="$(mktemp -t arubasign-arm).log"
+SCRIPT="$DIR/install-arubasign-arm.sh"
+LOGDIR="$HOME/Library/Logs/ArubaSign-ARM"; mkdir -p "$LOGDIR"
+LOG="$LOGDIR/install.log"
 T="ArubaSign ARM"
 
 say() {  # say "testo" -> finestra (o stdout se ARUBA_NO_GUI)
   if [ -n "${ARUBA_NO_GUI:-}" ]; then echo "[dialog] $1"; return; fi
   osascript -e "display dialog \"$1\" with title \"$T\" buttons {\"OK\"} default button 1" >/dev/null 2>&1
 }
-choose() {  # choose -> Installa | Rimuovi | Annulla
+choose() {  # choose -> Installa | Rimuovi | Diagnostica | Annulla
   if [ -n "${ARUBA_NO_GUI:-}" ]; then echo "${ARUBA_CHOICE:-Installa}"; return; fi
-  osascript -e "button returned of (display dialog \"Crea una versione di ArubaSign con interfaccia nativa per Mac Apple Silicon (piu' veloce).\n\nServe ArubaSign ufficiale gia' installato e aperto almeno una volta, e connessione internet (circa 110 MB).\nL'app ufficiale non viene modificata.\n\nConfigurazione non supportata da Aruba: tieni l'app ufficiale come riserva.\" with title \"$T\" buttons {\"Annulla\", \"Rimuovi\", \"Installa\"} default button \"Installa\")" 2>/dev/null || echo Annulla
+  local r
+  r="$(osascript -e "choose from list {\"Installa o aggiorna\", \"Crea file diagnostica (se qualcosa non va)\", \"Rimuovi\"} with title \"$T\" with prompt \"Crea una versione di ArubaSign con interfaccia nativa per Mac Apple Silicon (piu' veloce).\n\nServe ArubaSign ufficiale gia' installato e aperto almeno una volta, e connessione internet (circa 110 MB). L'app ufficiale non viene modificata.\n\nConfigurazione non supportata da Aruba: tieni l'app ufficiale come riserva.\" default items {\"Installa o aggiorna\"} OK button name \"Continua\" cancel button name \"Annulla\"" 2>/dev/null)"
+  case "$r" in
+    Installa*) echo Installa ;;
+    Crea*)     echo Diagnostica ;;
+    Rimuovi)   echo Rimuovi ;;
+    *)         echo Annulla ;;
+  esac
+}
+diagnostica() {  # crea il file sulla Scrivania e lo mostra nel Finder
+  local f
+  f="$(/bin/bash "$SCRIPT" --diagnose 2>/dev/null | tail -1)"
+  if [ -n "${ARUBA_NO_GUI:-}" ]; then echo "[diagnostica] $f"; return; fi
+  if [ -f "$f" ]; then
+    open -R "$f"
+    say "Ho creato sulla Scrivania il file:\n\n$(basename "$f")\n\nMandalo a chi ti ha passato l'app (email, WhatsApp...). Contiene informazioni tecniche e i log di ArubaSign, non le password: se vuoi, aprilo e controllalo prima di inviarlo."
+  else
+    say "Non sono riuscito a creare il file di diagnostica."
+  fi
 }
 
 case "$(choose)" in
-  Installa) ARGS=() ;;
-  Rimuovi)  ARGS=(--remove) ;;
+  Installa)    ARGS=() ;;
+  Rimuovi)     ARGS=(--remove) ;;
+  Diagnostica) diagnostica; exit 0 ;;
   *) exit 0 ;;
 esac
 
@@ -22,14 +43,17 @@ if [ -z "${ARUBA_NO_GUI:-}" ]; then
   osascript -e 'display notification "Installazione in corso, attendi qualche minuto..." with title "ArubaSign ARM"' >/dev/null 2>&1
 fi
 
-if /bin/bash "$DIR/install-arubasign-arm.sh" "${ARGS[@]}" >"$LOG" 2>&1; then
+if /bin/bash "$SCRIPT" "${ARGS[@]}" >"$LOG" 2>&1; then
   if [ "${ARGS[0]:-}" = "--remove" ]; then say "Rimosso. Usa l'app ufficiale ArubaSign."; exit 0; fi
   if [ -n "${ARUBA_NO_GUI:-}" ]; then echo "[dialog] fatto"; exit 0; fi
-  if [ "$(osascript -e "button returned of (display dialog \"Installazione completata.\n\nTrovi 'ArubaSign ARM' in Applicazioni utente (~/Applications) e con Spotlight.\" with title \"$T\" buttons {\"Chiudi\", \"Apri ArubaSign ARM\"} default button 2)" 2>/dev/null)" = "Apri ArubaSign ARM" ]; then
+  if [ "$(osascript -e "button returned of (display dialog \"Installazione completata.\n\nTrovi 'ArubaSign ARM' in Applicazioni utente (~/Applications) e con Spotlight.\n\nSe qualcosa non funziona, riapri questo installatore e scegli 'Crea file diagnostica'.\" with title \"$T\" buttons {\"Chiudi\", \"Apri ArubaSign ARM\"} default button 2)" 2>/dev/null)" = "Apri ArubaSign ARM" ]; then
     open "$HOME/Applications/ArubaSign ARM.app"
   fi
 else
   MSG="$(grep -E '^ERRORE' "$LOG" | tail -1)"; [ -n "$MSG" ] || MSG="$(tail -3 "$LOG" | tr '\"' ' ')"
-  say "Installazione non riuscita.\n\n${MSG//\"/ }"
+  if [ -n "${ARUBA_NO_GUI:-}" ]; then echo "[dialog] errore: $MSG"; diagnostica; exit 1; fi
+  if [ "$(osascript -e "button returned of (display dialog \"Installazione non riuscita.\n\n${MSG//\"/ }\" with title \"$T\" buttons {\"Chiudi\", \"Crea file diagnostica\"} default button 2)" 2>/dev/null)" = "Crea file diagnostica" ]; then
+    diagnostica
+  fi
   exit 1
 fi
